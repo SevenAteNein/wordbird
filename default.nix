@@ -2,8 +2,9 @@
 # rhymes, sentences, translations, pronunciations, a word finder), from
 # open data installed locally. See README.md beside this file.
 #
-#   pkgs.callPackage ../pkgs/wordhippo { }                       # en + de
-#   pkgs.callPackage ../pkgs/wordhippo { languages = [ "en" ]; }
+#   pkgs.callPackage ./path/to/wordhippo { }                     # en + de
+#   pkgs.callPackage ./path/to/wordhippo { languages = [ "en" ]; }
+# or, from this repo's flake: packages.<system>.default / overlays.default
 {
   lib,
   stdenv,
