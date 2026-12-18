@@ -62,7 +62,7 @@ stdenvNoCC.mkDerivation {
 
   meta = {
     description = "Thesaurus, dictionary, rhymes, sentences, translations and word finder from local open data";
-    license = lib.licenses.gpl3Only;
+    license = lib.licenses.gpl3Plus;
     mainProgram = "wordhippo";
     platforms = lib.platforms.unix;
   };

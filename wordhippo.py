@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-License-Identifier: GPL-3.0-or-later
 """wordhippo: synonyms, antonyms, definitions, rhymes, sentences, translations,
 pronunciations and a word finder, from data installed on this machine.
 

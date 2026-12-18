@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Build one language's wordhippo database (SQLite) from open data.
 
 Run at Nix build time by ./data.nix, never at runtime. Every input is a
