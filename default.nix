@@ -38,14 +38,14 @@ stdenvNoCC.mkDerivation {
 
   src = lib.fileset.toSource {
     root = ./.;
-    fileset = lib.fileset.unions [ ./wordbird.py ./build_data.py ./README.md ];
+    fileset = lib.fileset.unions [ (lib.fileset.fileFilter (f: f.hasExt "py") ./.) ./README.md ];
   };
 
   nativeBuildInputs = [ makeWrapper ];
 
   installPhase = ''
     runHook preInstall
-    install -Dm644 wordbird.py build_data.py -t $out/share/wordbird
+    install -Dm644 *.py -t $out/share/wordbird
     install -Dm644 README.md $out/share/doc/wordbird/README.md
     makeWrapper ${python3.interpreter} $out/bin/wordbird \
       --add-flags "-I $out/share/wordbird/wordbird.py" \

@@ -31,6 +31,8 @@ MODES = {
     "trans": "trans", "translation": "trans", "translate": "trans",
     "pron": "pron", "pronunciation": "pron", "pronounce": "pron",
     "lemma": "lemma", "forms": "lemma", "inflections": "lemma",
+    "binary": "binary", "bin": "binary",
+    "morse": "morse",
     "find": "find",
     "help": "help", "-h": "help", "--help": "help",
     "langs": "langs", "languages": "langs",
@@ -70,6 +72,7 @@ LANG_NAMES = {
     "eo": "Esperanto", "hi": "Hindi", "fa": "Persian", "id": "Indonesian", "ms": "Malay",
 }
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 TTY = sys.stdout.isatty()
 
 
@@ -732,6 +735,48 @@ def do_find(lang, kind, entry, limit):
     return 0
 
 
+# --- Binary and Morse ---------------------------------------------------------------
+
+def text_arg(rest, mode):
+    """The words after the mode, or standard input when there are none."""
+    if rest:
+        return " ".join(rest)
+    if not sys.stdin.isatty():
+        return sys.stdin.read().strip()
+    die(f"usage: wordbird {mode} <text>   (or pipe text in)")
+
+
+def do_code(mode, text, opts):
+    import codes
+    if mode == "binary":
+        if opts["decode"] or codes.looks_binary(text):
+            try:
+                print(codes.from_binary(text))
+            except ValueError as e:
+                die(str(e))
+        else:
+            print(codes.to_binary(text))
+        return 0
+    if opts["decode"] or codes.looks_morse(text):
+        print(codes.from_morse(text))
+        return 0
+    code, skipped = codes.to_morse(text)
+    print(code)
+    if skipped:
+        print(dim("no Morse code for: " + " ".join(skipped)), file=sys.stderr)
+    if code and (opts["sound"] or opts["save"]):
+        play = player()
+        if not play and not opts["save"]:
+            die("no audio player found (pw-play, paplay, aplay, afplay or play)")
+        try:
+            saved = codes.play_morse(code, play, opts["wpm"], opts["save"])
+        except RuntimeError as e:
+            die(str(e))
+        if saved:
+            print(dim(f"saved {saved}"), file=sys.stderr)
+    return 0
+
+
 # --- Command line ---------------------------------------------------------------
 
 HELP = """\
@@ -748,6 +793,9 @@ finder that works from data installed on this machine.
   wordbird [lang] lemma <word>          a lemma's forms: what each is, and means
                                         (also: forms, inflections)
   wordbird [lang] find <kind> <entry>   word finder
+  wordbird binary <text>                text as binary (UTF-8 bytes); binary in → text
+  wordbird morse <text>                 Morse code; Morse in → text
+                                        -s plays it, -o file.wav saves it, --wpm N speed
 
 [lang] is a language code and defaults to en:
   wordbird de def käse          German definitions of Käse
@@ -774,6 +822,7 @@ asks which installed voice to use; WORDBIRD_VOICE=<name> skips the question.
 def main(argv):
     limit = 8
     speak_it = True
+    opts = {"decode": False, "sound": False, "wpm": 18, "save": None}
     args = []
     it = iter(argv)
     for a in it:
@@ -786,6 +835,22 @@ def main(argv):
                 die("-n needs a number")
         elif a in ("-q", "--quiet", "--no-speak"):
             speak_it = False
+        elif a in ("-d", "--decode"):
+            opts["decode"] = True
+        elif a in ("-s", "--sound", "--audio"):
+            opts["sound"] = True
+        elif a == "--wpm":
+            try:
+                opts["wpm"] = max(5, min(60, int(next(it))))
+            except (StopIteration, ValueError):
+                die("--wpm needs a number (5–60)")
+        elif a in ("-o", "--output"):
+            try:
+                opts["save"] = next(it)
+            except StopIteration:
+                die("-o needs a file name")
+        elif a == "--":
+            args.extend(it)
         else:
             args.append(a)
 
@@ -824,6 +889,8 @@ def main(argv):
         if not kind:
             die(f"unknown finder {rest[0]!r}; kinds: " + ", ".join(sorted(set(FINDERS))))
         return do_find(lang, kind, "".join(rest[1:]), limit)
+    if mode in ("binary", "morse"):
+        return do_code(mode, text_arg(rest, args[0]), opts)
     if not rest:
         die(f"usage: wordbird [lang] {args[0]} <word>")
     word = " ".join(rest)

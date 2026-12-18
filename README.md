@@ -19,6 +19,7 @@ wordbird pron hippopotamus         IPA, then spoken (pron, pronunciation)
 wordbird trans de cheese           translation    (trans, translation)
 wordbird lemma mouse               a lemma's forms (lemma, forms, inflections)
 wordbird find sw hipp              word finder (kinds below)
+wordbird binary hello              binary; wordbird morse hello: Morse
 
 wordbird de def käse               German definitions of Käse
 wordbird de syn schön              German synonyms
@@ -54,6 +55,23 @@ Given a form, it shows the lemma's table. A word that is a lemma itself and
 also a form of others (Haus is also a form of Hau and hausen) shows its own
 table and names the others. "be" means be, not BE; case is ignored only when
 just one spelling exists.
+
+### Binary and Morse code
+
+```
+wordbird binary Käse                01001011 11000011 10100100 01110011 01100101
+wordbird binary 01001000 01101001   Hi          (binary in: decoded; -d forces it)
+wordbird morse SOS help             ... --- ... / .... . .-.. .--.
+wordbird morse -s SOS               … and plays it (-o sos.wav saves it instead)
+wordbird morse ... --- ...          sos         (Morse in: decoded)
+echo text | wordbird binary         either reads standard input
+```
+
+Binary is the text's UTF-8 bytes, eight bits each, so ä takes two groups.
+Morse uses the ITU alphabet plus the usual codes for ä, ö, ü, ß, é, ñ …;
+letters separated by spaces, words by ` / `. The tones are a 650 Hz sine at
+18 words per minute (`--wpm N` changes that), played by whichever of
+pw-play, paplay, aplay, afplay or sox's play is installed.
 
 ### Word finder
 
@@ -185,6 +203,7 @@ To try a database without rebuilding, put `<lang>.sqlite` in
 ## Files
 
 - `wordbird.py`: the program (Python standard library only).
+- `codes.py`: binary and Morse code.
 - `build_data.py`: turns the sources into `<lang>.sqlite`; run by Nix.
 - `data.nix`: the sources, their hashes, one build per language.
 - `default.nix`: the package; puts espeak-ng and Piper on the program's PATH.
