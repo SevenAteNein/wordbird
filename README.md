@@ -19,6 +19,7 @@ wordbird pron hippopotamus         IPA, then spoken (pron, pronunciation)
 wordbird trans de cheese           translation    (trans, translation)
 wordbird lemma mouse               a lemma's forms (lemma, forms, inflections)
 wordbird find sw hipp              word finder (kinds below)
+wordbird gloss The mice ate it.    interlinear gloss (Leipzig Glossing Rules)
 wordbird binary hello              binary; wordbird morse hello: Morse
 
 wordbird de def käse               German definitions of Käse
@@ -55,6 +56,33 @@ Given a form, it shows the lemma's table. A word that is a lemma itself and
 also a form of others (Haus is also a form of Hau and hausen) shows its own
 table and names the others. "be" means be, not BE; case is ignored only when
 just one spelling exists.
+
+### Interlinear glosses
+
+```
+$ wordbird de gloss Die Kinder spielen im Garten.
+  Die         Kind-er       spielen       im                 Garten
+  the.NOM.PL  child-NOM.PL  play.PRS.3PL  in.the.M/N.DAT.SG  garden.DAT.SG
+```
+
+`gloss` (also: interlinear) writes a morphosyntactic gloss following the
+Leipzig Glossing Rules: the lexical meaning in lower case, grammatical
+categories as capitals (NOM, PL, 3SG, PST …), a hyphen where the word
+splits into stem and ending, a period where it doesn't (house.DAT.PL for
+Häusern), and a legend of the abbreviations used. The lexical part is the
+lemma for English; for other languages it is the lemma's English
+translation, picking among the first ones listed the one most English
+entries share.
+
+Each word's readings come from the forms tables (`lemma`), from glosses
+like "simple past of see", and from a small built-in table of articles,
+pronouns and contractions (im = in.the.DAT.SG). Determiners and adjectives
+are then matched with their noun (and the article a noun's table names:
+dem Hund → DAT), a noun phrase before the verb is taken as the subject
+(NOM), in German also a pronoun just after it (verb second), and the verb
+is matched with the subject in person and number. Ambiguities that remain
+are shown with "/" (woman.GEN/DAT.SG). It is a dictionary at work, not a
+parser: it knows no valency and no word order beyond that, so check it.
 
 ### Binary and Morse code
 
@@ -204,6 +232,7 @@ To try a database without rebuilding, put `<lang>.sqlite` in
 
 - `wordbird.py`: the program (Python standard library only).
 - `codes.py`: binary and Morse code.
+- `gloss.py`: interlinear glosses.
 - `build_data.py`: turns the sources into `<lang>.sqlite`; run by Nix.
 - `data.nix`: the sources, their hashes, one build per language.
 - `default.nix`: the package; puts espeak-ng and Piper on the program's PATH.

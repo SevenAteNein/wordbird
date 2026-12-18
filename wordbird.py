@@ -33,6 +33,7 @@ MODES = {
     "lemma": "lemma", "forms": "lemma", "inflections": "lemma",
     "binary": "binary", "bin": "binary",
     "morse": "morse",
+    "gloss": "gloss", "interlinear": "gloss",
     "find": "find",
     "help": "help", "-h": "help", "--help": "help",
     "langs": "langs", "languages": "langs",
@@ -777,6 +778,45 @@ def do_code(mode, text, opts):
     return 0
 
 
+# --- Interlinear gloss -------------------------------------------------------------
+
+LEIPZIG = {
+    "1": "first person", "2": "second person", "3": "third person", "ACC": "accusative",
+    "CMPR": "comparative", "DAT": "dative", "DEF": "definite", "DIST": "distal", "F": "feminine",
+    "FUT": "future", "GEN": "genitive", "HON": "honorific", "IMP": "imperative", "INDF": "indefinite",
+    "INF": "infinitive", "M": "masculine", "MIX": "mixed inflection", "N": "neuter", "NEG": "negation",
+    "NOM": "nominative", "PASS": "passive", "PL": "plural", "POSS": "possessive", "PRF": "perfect",
+    "PROX": "proximal", "PRS": "present", "PST": "past", "PTCP": "participle", "REFL": "reflexive",
+    "SBJV": "subjunctive", "SBJV1": "subjunctive I", "SBJV2": "subjunctive II", "SG": "singular",
+    "STR": "strong inflection", "SUPL": "superlative", "WK": "weak inflection", "GER": "gerund",
+}
+
+
+def do_gloss(lang, text):
+    import gloss
+    con = db(lang)
+    con_en = db("en", required=False) if lang != "en" else None
+    pairs = gloss.gloss_sentence(con, con_en, lang, text)
+    width = shutil.get_terminal_size((100, 20)).columns - 2
+    print(bold(f"Gloss ({lname(lang)}, Leipzig Glossing Rules)"))
+    print()
+    for line in gloss.render(pairs, width).split("\n"):
+        print("  " + line if line else "")
+    used = sorted({t for _, g in pairs for t in re.split(r"[.\-/]", g) if t in LEIPZIG or
+                   re.fullmatch(r"[123](SG|PL)", t)})
+    legend = []
+    for t in used:
+        if t in LEIPZIG:
+            legend.append(f"{t} {LEIPZIG[t]}")
+        else:
+            legend.append(f"{t} {LEIPZIG[t[0]]} {LEIPZIG[t[1:]]}")
+    if legend:
+        print()
+        print(dim(wrap_list(legend, width)))
+    print(dim("\nFrom dictionary data, not a parser: ambiguities left are shown with /."))
+    return 0
+
+
 # --- Command line ---------------------------------------------------------------
 
 HELP = """\
@@ -793,6 +833,7 @@ finder that works from data installed on this machine.
   wordbird [lang] lemma <word>          a lemma's forms: what each is, and means
                                         (also: forms, inflections)
   wordbird [lang] find <kind> <entry>   word finder
+  wordbird [lang] gloss <sentence>      interlinear morphosyntactic gloss (Leipzig)
   wordbird binary <text>                text as binary (UTF-8 bytes); binary in → text
   wordbird morse <text>                 Morse code; Morse in → text
                                         -s plays it, -o file.wav saves it, --wpm N speed
@@ -889,6 +930,8 @@ def main(argv):
         if not kind:
             die(f"unknown finder {rest[0]!r}; kinds: " + ", ".join(sorted(set(FINDERS))))
         return do_find(lang, kind, "".join(rest[1:]), limit)
+    if mode == "gloss":
+        return do_gloss(lang, text_arg(rest, args[0]))
     if mode in ("binary", "morse"):
         return do_code(mode, text_arg(rest, args[0]), opts)
     if not rest:
