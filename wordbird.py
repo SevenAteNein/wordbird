@@ -35,6 +35,7 @@ MODES = {
     "morse": "morse",
     "gloss": "gloss", "interlinear": "gloss",
     "ipa": "ipa", "phonetic": "ipa", "transcribe": "ipa",
+    "translate-deep": "deep", "deep": "deep", "tdeep": "deep", "translate_deep": "deep",
     "find": "find",
     "help": "help", "-h": "help", "--help": "help",
     "langs": "langs", "languages": "langs",
@@ -72,6 +73,14 @@ LANG_NAMES = {
     "ar": "Arabic", "he": "Hebrew", "la": "Latin", "cs": "Czech", "hu": "Hungarian",
     "uk": "Ukrainian", "ga": "Irish", "cy": "Welsh", "is": "Icelandic", "yi": "Yiddish",
     "eo": "Esperanto", "hi": "Hindi", "fa": "Persian", "id": "Indonesian", "ms": "Malay",
+    "bg": "Bulgarian", "bn": "Bengali", "ca": "Catalan", "et": "Estonian", "fil": "Filipino",
+    "gu": "Gujarati", "hr": "Croatian", "kn": "Kannada", "lt": "Lithuanian", "lv": "Latvian",
+    "ml": "Malayalam", "mr": "Marathi", "pa": "Punjabi", "ro": "Romanian", "sk": "Slovak",
+    "sl": "Slovenian", "sr": "Serbian", "sw": "Swahili", "ta": "Tamil", "te": "Telugu", "th": "Thai",
+    "ur": "Urdu", "vi": "Vietnamese", "zu": "Zulu", "no": "Norwegian", "nn": "Norwegian Nynorsk",
+    "sq": "Albanian", "hy": "Armenian", "az": "Azerbaijani", "eu": "Basque", "be": "Belarusian",
+    "bs": "Bosnian", "gl": "Galician", "ka": "Georgian", "kk": "Kazakh", "mk": "Macedonian",
+    "mt": "Maltese", "mn": "Mongolian", "ne": "Nepali", "si": "Sinhala", "uz": "Uzbek", "lb": "Luxembourgish",
 }
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -779,6 +788,34 @@ def do_code(mode, text, opts):
     return 0
 
 
+# --- Deep translation (TranslateGemma) ------------------------------------------
+
+def do_deep(src, tgt, rest, opts):
+    import deep
+    if src == tgt:
+        die("source and target language are the same")
+    model = opts["model"] or deep.DEFAULT_MODEL
+    if len(rest) == 1 and os.path.isfile(os.path.expanduser(rest[0])):
+        path, text = os.path.expanduser(rest[0]), None
+    else:
+        path, text = None, text_arg(rest, "translate-deep <target-lang>")
+    try:
+        if not deep.ensure_model(model):
+            print("Not installed; nothing translated.")
+            return 1
+        tr = deep.Translator(model, src, tgt, lname)
+        if path:
+            dest = deep.translate_file(path, tr, tgt, opts["save"])
+            if sys.stderr.isatty():
+                sys.stderr.write("\n")
+            print(f"{lname(src)} → {lname(tgt)}: {dest}")
+        else:
+            print(tr.text(text))
+    except deep.DeepError as e:
+        die(str(e))
+    return 0
+
+
 # --- IPA by dialect ------------------------------------------------------------
 
 def pick_dialect(lang, choice):
@@ -892,6 +929,10 @@ finder that works from data installed on this machine.
   wordbird [lang] gloss <sentence>      interlinear morphosyntactic gloss (Leipzig)
   wordbird [lang] ipa <text>            IPA; en, es, fr, de ask which dialect
                                         (--dialect NAME, or all)
+  wordbird [lang] translate-deep <lang> <text or file>
+                                        machine translation (TranslateGemma via
+                                        Ollama); .tex .docx .pdf .txt .md files
+                                        come back translated beside the original
   wordbird binary <text>                text as binary (UTF-8 bytes); binary in → text
   wordbird morse <text>                 Morse code; Morse in → text
                                         -s plays it, -o file.wav saves it, --wpm N speed
@@ -922,7 +963,8 @@ def main(argv):
     limit = 8
     speak_it = True
     opts = {"decode": False, "sound": False, "wpm": 18, "save": None,
-            "dialect": os.environ.get("WORDBIRD_DIALECT")}
+            "dialect": os.environ.get("WORDBIRD_DIALECT"),
+            "model": os.environ.get("WORDBIRD_TRANSLATE_MODEL")}
     args = []
     it = iter(argv)
     for a in it:
@@ -954,6 +996,11 @@ def main(argv):
                 opts["dialect"] = next(it)
             except StopIteration:
                 die("--dialect needs a name (or all)")
+        elif a == "--model":
+            try:
+                opts["model"] = next(it)
+            except StopIteration:
+                die("--model needs a name, e.g. translategemma:27b")
         elif a.startswith("--dialect="):
             opts["dialect"] = a.split("=", 1)[1]
         elif a == "--":
@@ -996,6 +1043,10 @@ def main(argv):
         if not kind:
             die(f"unknown finder {rest[0]!r}; kinds: " + ", ".join(sorted(set(FINDERS))))
         return do_find(lang, kind, "".join(rest[1:]), limit)
+    if mode == "deep":
+        if not rest:
+            die("usage: wordbird [lang] translate-deep <target-lang> <text or file>")
+        return do_deep(lang, low(rest[0]), rest[1:], opts)
     if mode == "ipa":
         return do_ipa(lang, text_arg(rest, args[0]), opts)
     if mode == "gloss":

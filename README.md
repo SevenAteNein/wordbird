@@ -21,6 +21,7 @@ wordbird lemma mouse               a lemma's forms (lemma, forms, inflections)
 wordbird find sw hipp              word finder (kinds below)
 wordbird gloss The mice ate it.    interlinear gloss (Leipzig Glossing Rules)
 wordbird fr ipa la petite table     IPA; asks which French (or --dialect NAME / all)
+wordbird de translate-deep en Brief.pdf   machine translation of text or a file
 wordbird binary hello              binary; wordbird morse hello: Morse
 
 wordbird de def käse               German definitions of Käse
@@ -57,6 +58,49 @@ Given a form, it shows the lemma's table. A word that is a lemma itself and
 also a form of others (Haus is also a form of Hau and hausen) shows its own
 table and names the others. "be" means be, not BE; case is ignored only when
 just one spelling exists.
+
+### Deep translation (TranslateGemma)
+
+```
+wordbird translate-deep de "The cat sat on the mat."     text (or piped in)
+wordbird de translate-deep en Bericht.docx               → Bericht.en.docx
+wordbird translate-deep fr paper.tex                     → paper.fr.tex
+wordbird translate-deep es scan.pdf -o escaneo.pdf       → escaneo.pdf
+```
+
+`translate-deep` (also: deep) translates with Google's
+[TranslateGemma](https://ollama.com/library/translategemma), run locally
+by Ollama (computah's `services.ollama`), in the prompt format the model
+was trained on, paragraph by paragraph. Unlike `trans`, which looks words
+up, it translates sentences and documents. The source language is the code
+before the command (default en), the target the one after it.
+
+The model isn't in the package. The first time, wordbird asks whether to
+download it into Ollama (`[J/N]`); without a terminal it says how instead.
+The default is **translategemma:12b** (8.1 GB): it fits in the RX 9070 XT's
+16 GB with room for long passages, and translates clearly better than the
+4b; the 27b (17 GB) doesn't fit in VRAM and would run partly on the CPU.
+`--model translategemma:27b` or `WORDBIRD_TRANSLATE_MODEL` picks another;
+`OLLAMA_HOST` another server.
+
+Files come back as the same kind, next to the original as
+`<name>.<lang>.<ext>` (or where `-o` says):
+
+- **.tex**: only prose is translated. Commands and macros (the document's
+  own too), their arguments, math (`$…$`, `\[…\]`, equation, align …),
+  comments, verbatim and code environments, labels, references and
+  citations stay as they are; the arguments of prose commands
+  (`\section`, `\caption`, `\emph`, `\textbf`, `\footnote`, `\item`,
+  `\href`'s text …) are translated. Inside a paragraph, kept pieces travel
+  as numbered tags so the sentence is translated whole; if the model loses
+  one, that paragraph is translated piece by piece instead.
+- **.docx**: every paragraph of the body, headers, footers, footnotes and
+  comments, in its paragraph style. Formatting of single words inside a
+  paragraph (one bold word) is not carried over.
+- **.pdf**: a PDF can't be edited in place, so its text is read page by page
+  (pdftotext), translated, and set as a new PDF with the same page breaks
+  (typst). The original's layout, images and fonts are not kept.
+- **.txt**, **.md**: paragraph by paragraph.
 
 ### IPA by dialect
 
@@ -255,6 +299,7 @@ To try a database without rebuilding, put `<lang>.sqlite` in
 - `codes.py`: binary and Morse code.
 - `gloss.py`: interlinear glosses.
 - `ipa.py`: IPA by dialect.
+- `deep.py`: translation with TranslateGemma (Ollama), and of .tex, .docx, .pdf files.
 - `build_data.py`: turns the sources into `<lang>.sqlite`; run by Nix.
 - `data.nix`: the sources, their hashes, one build per language.
-- `default.nix`: the package; puts espeak-ng and Piper on the program's PATH.
+- `default.nix`: the package; puts espeak-ng, Piper, pdftotext and typst on the program's PATH.

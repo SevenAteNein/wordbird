@@ -16,6 +16,8 @@
   piper-tts,
   pipewire,
   alsa-utils,
+  poppler-utils,
+  typst,
   languages ? [ "en" "de" ],
 }:
 
@@ -50,7 +52,7 @@ stdenvNoCC.mkDerivation {
     makeWrapper ${python3.interpreter} $out/bin/wordbird \
       --add-flags "-I $out/share/wordbird/wordbird.py" \
       --prefix WORDBIRD_DATA : ${data} \
-      --suffix PATH : ${lib.makeBinPath ([ espeak piper ] ++ lib.optionals stdenv.hostPlatform.isLinux [ pipewire alsa-utils ])}
+      --suffix PATH : ${lib.makeBinPath ([ espeak piper poppler-utils typst ] ++ lib.optionals stdenv.hostPlatform.isLinux [ pipewire alsa-utils ])}
     runHook postInstall
   '';
 
