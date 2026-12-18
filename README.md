@@ -1,4 +1,6 @@
-# wordhippo
+# wordbird
+
+*(Formerly wordhippo; the repository keeps that name: `nix run github:SevenAteNein/wordhippo -- def cheese`.)*
 
 A command-line answer to what [wordhippo.com](https://www.wordhippo.com)
 answers (synonyms, antonyms, definitions, rhymes, example sentences,
@@ -8,28 +10,50 @@ request leaves the machine. Its answers therefore differ from the site's,
 and are as good as the sources below.
 
 ```
-wordhippo syn happy                 synonyms       (syn, synonym)
-wordhippo ant happy                 antonyms       (ant, antonym)
-wordhippo def cheese                definitions    (def, definition)
-wordhippo rh orange                 rhymes         (rh, rhyme)
-wordhippo sen serendipity           sentences      (sen, sentence)
-wordhippo pron hippopotamus         IPA, then spoken (pron, pronunciation)
-wordhippo trans de cheese           translation    (trans, translation)
-wordhippo find sw hipp              word finder (kinds below)
+wordbird syn happy                 synonyms       (syn, synonym)
+wordbird ant happy                 antonyms       (ant, antonym)
+wordbird def cheese                definitions    (def, definition)
+wordbird rh orange                 rhymes         (rh, rhyme)
+wordbird sen serendipity           sentences      (sen, sentence)
+wordbird pron hippopotamus         IPA, then spoken (pron, pronunciation)
+wordbird trans de cheese           translation    (trans, translation)
+wordbird lemma mouse               a lemma's forms (lemma, forms, inflections)
+wordbird find sw hipp              word finder (kinds below)
 
-wordhippo de def käse               German definitions of Käse
-wordhippo de syn schön              German synonyms
-wordhippo de trans af käse          Käse in Afrikaans
-wordhippo de find cw k?se           German crossword pattern
+wordbird de def käse               German definitions of Käse
+wordbird de syn schön              German synonyms
+wordbird de trans af käse          Käse in Afrikaans
+wordbird de find cw k?se           German crossword pattern
 ```
 
 A language code may come first; it defaults to `en`. For `trans` the code
 after `trans` is the target language. Words are matched without regard to
-case (`käse` finds Käse). Several words make a phrase: `wordhippo syn ice cream`.
+case (`käse` finds Käse). Several words make a phrase: `wordbird syn ice cream`.
 
 Options: `-a` shows everything instead of the first few senses or words;
 `-n N` shows N per group; `-q` makes `pron` print the IPA without speaking.
-`wordhippo langs` lists the installed languages and voices.
+`wordbird langs` lists the installed languages and voices.
+
+### Forms of a lemma
+
+`lemma` lists every form Wiktionary records for a lemma, per part of
+speech: the lemma's first meanings, then a table of form (with article or
+pronoun where the entry gives one), its grammatical function (Wiktionary's
+tags: *dative plural*, *present*, *comparative* …) and its definition. That
+is the gloss of the form's own entry ("Dativ Plural des Substantivs Haus",
+"plural of mouse"), or, for forms with a meaning of their own such as
+diminutives (Häuschen), that meaning.
+
+```
+wordbird de lemma Haus      das Haus, die Häuser, des Hauses … Häuschen
+wordbird de lemma ging      “ging” is a form of “gehen”, then gehen's table
+wordbird lemma good         better, best …
+```
+
+Given a form, it shows the lemma's table. A word that is a lemma itself and
+also a form of others (Haus is also a form of Hau and hausen) shows its own
+table and names the others. "be" means be, not BE; case is ignored only when
+just one spelling exists.
 
 ### Word finder
 
@@ -54,17 +78,17 @@ Only the tile values come from the games.
 espeak-ng), then lists the speech-synthesis voices installed for the
 language and asks which should speak it. Enter takes the default (HAL 9000
 for English); `espeak-ng` is always offered as well and speaks every
-language. `WORDHIPPO_VOICE=<name>` skips the question; without a terminal
+language. `WORDBIRD_VOICE=<name>` skips the question; without a terminal
 the default is used.
 
 The voices come from `modules/sys-ai/nlp/tts/<lang>/` in this config: Piper
-models installed into `/run/current-system/sw/share/piper-voices`. wordhippo
-also looks in `~/.local/share/piper-voices` and in `$WORDHIPPO_VOICES` (a
+models installed into `/run/current-system/sw/share/piper-voices`. wordbird
+also looks in `~/.local/share/piper-voices` and in `$WORDBIRD_VOICES` (a
 `:`-separated list): a voice is a `<name>.onnx` with its `<name>.onnx.json`.
 
 ## Data and licences
 
-wordhippo's own code (the Python scripts and the Nix files) is free
+wordbird's own code (the Python scripts and the Nix files) is free
 software under the GNU General Public License, version 3 or (at your
 option) any later version (GPL-3.0-or-later); see `LICENSE`. The data it is built from keeps the
 licences in the table below.
@@ -101,12 +125,13 @@ German synonyms include the German Wiktionary's "Sinnverwandte Wörter"
 (closely related words), which is where it lists most of what WordHippo
 would call synonyms (schnell: flink, rasch, zügig …).
 
-Sizes: the built databases are about 0.95 GB (English) and 0.37 GB
+Sizes: the built databases are about 1.0 GB (English) and 0.5 GB
 (German); about a fifth of each is Tatoeba's sentences and their search
-index, most of the English rest Wiktionary's translation tables. The
-downloads kept for rebuilds (below) add 0.9 GB. Building takes one to
-two minutes per language. Inflected forms ("mice", "Häuser") are stored
-only as pointers to their lemma, whose entry wordhippo then shows.
+index, most of the English rest Wiktionary's translation tables; the
+forms tables for `lemma` take about 0.1 GB each, compressed. The
+downloads kept for rebuilds (below) add 0.9 GB. Building takes two to
+three minutes per language. Inflected forms ("mice", "Häuser") get no
+entries of their own: wordbird shows their lemma's.
 
 ### When a download fails with "hash mismatch"
 
@@ -149,17 +174,17 @@ and put the printed hash in `data.nix`.
 3. Optionally, a voice: a module `modules/sys-ai/nlp/tts/<lang>/default.nix`
    like the `en-us` one.
 
-Translations into a language need no data for it: `wordhippo trans af cheese`
+Translations into a language need no data for it: `wordbird trans af cheese`
 already works from the English Wiktionary. Data for a language adds its
 definitions, synonyms, rhymes, sentences and word finder, and translations
 from it.
 
 To try a database without rebuilding, put `<lang>.sqlite` in
-`~/.local/share/wordhippo/` or a folder named in `$WORDHIPPO_DATA`.
+`~/.local/share/wordbird/` or a folder named in `$WORDBIRD_DATA`.
 
 ## Files
 
-- `wordhippo.py`: the program (Python standard library only).
+- `wordbird.py`: the program (Python standard library only).
 - `build_data.py`: turns the sources into `<lang>.sqlite`; run by Nix.
 - `data.nix`: the sources, their hashes, one build per language.
 - `default.nix`: the package; puts espeak-ng and Piper on the program's PATH.

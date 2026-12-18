@@ -1,4 +1,4 @@
-# wordhippo's data: one SQLite database per language, built from open data
+# wordbird's data: one SQLite database per language, built from open data
 # that Nix downloads here with fixed hashes. Nothing is fetched at runtime.
 # README.md (beside this file) lists the sources and their licences, and
 # says how to add a language.
@@ -78,8 +78,8 @@ let
   };
 
   build = code:
-    let l = catalogue.${code} or (throw "wordhippo: no data recipe for language '${code}' (pkgs/wordhippo/data.nix)");
-    in runCommand "wordhippo-data-${code}" {
+    let l = catalogue.${code} or (throw "wordbird: no data recipe for language '${code}' (pkgs/wordbird/data.nix)");
+    in runCommand "wordbird-data-${code}" {
       nativeBuildInputs = [ python3 ];
       passthru.sources = [ l.wiktionary l.tatoeba ] ++ l.extra;
     } ''
@@ -96,7 +96,7 @@ let
 
   perLanguage = lib.genAttrs languages build;
 in
-runCommand "wordhippo-data" {
+runCommand "wordbird-data" {
   passthru = {
     languages = perLanguage;
     sources = lib.concatMap (d: d.sources) (lib.attrValues perLanguage);

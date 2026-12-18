@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Build one language's wordhippo database (SQLite) from open data.
+"""Build one language's wordbird database (SQLite) from open data.
 
 Run at Nix build time by ./data.nix, never at runtime. Every input is a
 local file that Nix fetched with a fixed hash; this script only reads them.
@@ -30,12 +30,14 @@ import bz2
 import ctypes
 import gzip
 import io
+import itertools
 import json
 import os
 import re
 import sqlite3
 import sys
 import unicodedata
+import zlib
 
 SCHEMA = """
 CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
@@ -48,6 +50,9 @@ CREATE TABLE pron(lw TEXT, word TEXT, ipa TEXT, src TEXT);
 CREATE TABLE rhyme(lw TEXT, word TEXT, rkey TEXT, syll INTEGER, src TEXT);
 CREATE TABLE finder(lw TEXT, word TEXT);
 CREATE TABLE forms(lw TEXT, word TEXT, lemma TEXT);
+CREATE TABLE paradigm(lw TEXT, lemma TEXT, pos TEXT, data BLOB);
+CREATE TEMP TABLE ptmp(lemma TEXT, pos TEXT, forms TEXT);
+CREATE TEMP TABLE ftmp(lemma TEXT, pos TEXT, word TEXT, tags TEXT, gloss TEXT);
 CREATE VIRTUAL TABLE sent USING fts5(text, tokenize = 'unicode61 remove_diacritics 0');
 """
 
@@ -63,6 +68,7 @@ CREATE INDEX rhyme_lw ON rhyme(lw);
 CREATE INDEX rhyme_key ON rhyme(rkey);
 CREATE INDEX finder_lw ON finder(lw);
 CREATE INDEX forms_lw ON forms(lw);
+CREATE INDEX paradigm_lw ON paradigm(lw);
 """
 
 # Tags worth showing in front of a gloss, as "(tag)".
@@ -155,12 +161,25 @@ def read_wiktionary(path, lang, out, headwords, related_as_synonyms=False):
         senses = e.get("senses") or []
         is_form = all("form-of" in s.get("tags", []) or s.get("form_of") for s in senses) if senses else False
         if is_form:
-            # Inflected forms ("plural of …", "Genitiv Singular des …"): only
-            # which lemma they belong to, so the program can show its entry.
-            lemmas = {f.get("word") for s in senses for f in (s.get("form_of") or s.get("alt_of") or [])}
-            for lemma in sorted(x for x in lemmas if x and x != word):
-                out.add("forms", (lw, word, lemma))
+            # Inflected forms ("plural of …", "Genitiv Singular des …"): which
+            # lemma they belong to, their grammatical tags and gloss; the
+            # program shows the lemma's entry, and lists them under `lemma`.
+            seen, lemmas = set(), set()
+            for s in senses:
+                tags = " ".join(t for t in s.get("tags", []) if t not in FORM_TAGS_HIDDEN)
+                gloss = (s.get("glosses") or [""])[-1].strip()
+                for f in s.get("form_of") or s.get("alt_of") or []:
+                    lemma = (f.get("word") or "").strip()
+                    if lemma and lemma != word and (lemma, tags, gloss) not in seen:
+                        seen.add((lemma, tags, gloss))
+                        out.add("ftmp", (lemma, pos, word, tags, gloss))
+                        if lemma not in lemmas:
+                            lemmas.add(lemma)
+                            out.add("forms", (lw, word, lemma))
             continue
+        table = paradigm(e)
+        if table:
+            out.add("ptmp", (word, pos, json.dumps(table, ensure_ascii=False, separators=(",", ":"))))
         if pos not in ("name", "character", "symbol", "abbrev", "phrase", "proverb", "affix", "suffix", "prefix", "punct"):
             headwords.add(word)
 
@@ -217,6 +236,80 @@ def read_wiktionary(path, lang, out, headwords, related_as_synonyms=False):
 
 _senses = {}
 _next_sid = [0]
+
+
+# Tags that say how wiktextract read a page, not what a form is.
+FORM_TAGS_HIDDEN = {"form-of", "alt-of", "table-tags", "inflection-template", "class",
+                    "canonical", "romanization", "error-unknown-tag", "multiword-construction"}
+
+
+def paradigm(e):
+    """A lemma's forms from its entry: [[form, tags, article/pronouns], …]."""
+    rows, seen = [], set()
+    for f in e.get("forms") or []:
+        form = (f.get("form") or "").strip()
+        tags = [t for t in f.get("tags") or [] if t not in FORM_TAGS_HIDDEN]
+        if not form or form == "-" or not tags or set(f.get("tags") or []) & {"table-tags", "inflection-template", "class", "canonical"}:
+            continue
+        extra = f.get("article") or "/".join(f.get("pronouns") or [])
+        key = (form, " ".join(tags), extra)
+        if key not in seen:
+            seen.add(key)
+            rows.append(list(key))
+    return rows
+
+
+def build_paradigms(db, out):
+    """One compressed table per (lemma, part of speech): the forms its own
+    entry lists (with article or pronouns), each with the gloss of the
+    form's own entry where it has one, then forms only their own entries
+    name. Rows: [form, tags, article/pronouns, gloss]."""
+    # Both tables sorted by (lemma, pos) and walked side by side.
+    ptab = itertools.groupby(db.cursor().execute("SELECT lemma, pos, forms FROM ptmp ORDER BY lemma, pos, rowid"),
+                             key=lambda r: (r[0], r[1]))
+    ftab = itertools.groupby(db.cursor().execute("SELECT lemma, pos, word, tags, gloss FROM ftmp ORDER BY lemma, pos, rowid"),
+                             key=lambda r: (r[0], r[1]))
+    p_next = next(ptab, None)
+    f_next = next(ftab, None)
+    n = 0
+    while p_next or f_next:
+        key = min(k for k in (p_next and p_next[0], f_next and f_next[0]) if k)
+        lemma, pos = key
+        rows, fl = [], []
+        if p_next and p_next[0] == key:
+            for _, _, forms in p_next[1]:
+                for form, tags, extra in json.loads(forms):
+                    rows.append([form, tags, extra, ""])
+            p_next = next(ptab, None)
+        if f_next and f_next[0] == key:
+            fl = [(w, t, g) for _, _, w, t, g in f_next[1]]
+            f_next = next(ftab, None)
+        index = {}
+        for i, r in enumerate(rows):
+            index.setdefault(r[0], []).append(i)
+        for word, tags, gloss in fl:
+            # The gloss goes to the table rows of that form whose tags include
+            # all of the form entry's tags (German "schönes" + nominative
+            # singular neuter strong → that row, not the accusative one);
+            # a form the table lacks gets a row of its own.
+            want = set(tags.split())
+            hits = [i for i in index.get(word, []) if want and want <= set(rows[i][1].split())]
+            if not want and len(index.get(word, [])) == 1:
+                hits = index[word]
+            for i in hits:
+                if not rows[i][3]:
+                    rows[i][3] = gloss
+            if not hits:
+                index.setdefault(word, []).append(len(rows))
+                rows.append([word, tags, "", gloss])
+        if rows:
+            data = zlib.compress(json.dumps(rows, ensure_ascii=False, separators=(",", ":")).encode(), 9)
+            out.add("paradigm", (low(lemma), lemma, pos, data))
+            n += 1
+    out.flush()
+    db.execute("DROP TABLE ptmp")
+    db.execute("DROP TABLE ftmp")
+    log(f"paradigms: {n}")
 
 
 def add_trans(out, lw, word, pos, it, sense, order):
@@ -496,6 +589,7 @@ def main():
         log(f"espeak-ng: {n} pronunciations")
 
     out.flush()
+    build_paradigms(db, out)
     if not es and not a.cmudict:
         # No espeak-ng: rhymes from the IPA Wiktionary gives for lemmas.
         n = 0

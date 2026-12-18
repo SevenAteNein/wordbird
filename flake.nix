@@ -1,5 +1,5 @@
 {
-  description = "wordhippo: WordHippo's answers (synonyms, definitions, rhymes, translations ...) from open data installed locally";
+  description = "wordbird: WordHippo's answers (synonyms, definitions, rhymes, translations ...) from open data installed locally";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
@@ -11,9 +11,9 @@
       # `nix run github:SevenAteNein/wordhippo -- def cheese`
       # Other languages: (pkgs.callPackage ./. { languages = [ "en" "de" "fr" ]; })
       packages = forAll (pkgs: rec {
-        wordhippo = pkgs.callPackage ./. { };
-        default = wordhippo;
+        wordbird = pkgs.callPackage ./. { };
+        default = wordbird;
       });
-      overlays.default = final: prev: { wordhippo = final.callPackage ./. { }; };
+      overlays.default = final: prev: { wordbird = final.callPackage ./. { }; };
     };
 }

@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""wordhippo: synonyms, antonyms, definitions, rhymes, sentences, translations,
+"""wordbird: synonyms, antonyms, definitions, rhymes, sentences, translations,
 pronunciations and a word finder, from data installed on this machine.
 
-  wordhippo [lang] <mode> <word...>
-  wordhippo [lang] trans <target-lang> <word...>
-  wordhippo [lang] find <kind> <entry>
+  wordbird [lang] <mode> <word...>
+  wordbird [lang] trans <target-lang> <word...>
+  wordbird [lang] find <kind> <entry>
 
-See `wordhippo help` and pkgs/wordhippo/README.md in the NixOS config.
+See `wordbird help` and pkgs/wordbird/README.md in the NixOS config.
 """
 
 import glob
@@ -20,6 +20,7 @@ import subprocess
 import sys
 import tempfile
 import unicodedata
+import zlib
 
 MODES = {
     "syn": "syn", "synonym": "syn", "synonyms": "syn",
@@ -29,6 +30,7 @@ MODES = {
     "sen": "sen", "sentence": "sen", "sentences": "sen",
     "trans": "trans", "translation": "trans", "translate": "trans",
     "pron": "pron", "pronunciation": "pron", "pronounce": "pron",
+    "lemma": "lemma", "forms": "lemma", "inflections": "lemma",
     "find": "find",
     "help": "help", "-h": "help", "--help": "help",
     "langs": "langs", "languages": "langs",
@@ -80,7 +82,7 @@ def dim(s):
 
 
 def die(msg, code=1):
-    print(f"wordhippo: {msg}", file=sys.stderr)
+    print(f"wordbird: {msg}", file=sys.stderr)
     sys.exit(code)
 
 
@@ -96,9 +98,9 @@ def lname(code):
 
 def data_dirs():
     dirs = []
-    if os.environ.get("WORDHIPPO_DATA"):
-        dirs += os.environ["WORDHIPPO_DATA"].split(":")
-    dirs.append(os.path.expanduser("~/.local/share/wordhippo"))
+    if os.environ.get("WORDBIRD_DATA"):
+        dirs += os.environ["WORDBIRD_DATA"].split(":")
+    dirs.append(os.path.expanduser("~/.local/share/wordbird"))
     return [d for d in dirs if d]
 
 
@@ -121,7 +123,7 @@ def db(lang, required=True):
                 return None
             have = ", ".join(sorted(installed_langs())) or "none"
             die(f"no data for language {lang!r} (installed: {have}). "
-                "pkgs/wordhippo/README.md says how to add a language.")
+                "pkgs/wordbird/README.md says how to add a language.")
         _dbs[lang] = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
     return _dbs[lang]
 
@@ -404,6 +406,85 @@ def do_trans(src, tgt, word, limit):
     return 0
 
 
+def paradigms(con, lemma):
+    """[(lemma, pos, rows)] stored for a lemma; rows are [form, tags, extra, gloss]."""
+    try:
+        found = con.execute("SELECT lemma, pos, data FROM paradigm WHERE lw = ? ORDER BY rowid",
+                            (low(lemma),)).fetchall()
+    except sqlite3.OperationalError:
+        die("this data was built before `lemma` existed; rebuild it")
+    return [(l, pos, json.loads(zlib.decompress(data))) for l, pos, data in found]
+
+
+def do_lemma(lang, word, limit):
+    con = db(lang)
+    lw = low(word)
+    tables = paradigms(con, word)
+    # "be" means be, not BE, when both exist; any case when only one does.
+    exact = [t for t in tables if t[0] == word]
+    if exact:
+        tables = exact
+    elif any(t[0] == lw for t in tables):
+        tables = [t for t in tables if t[0] == lw]
+    lemmas = [l for l in dict.fromkeys(lemmas_of(con, word)) if low(l) != lw]
+    if tables and lemmas:
+        # A lemma of its own (German Haus) that is also a form of others
+        # (Hau, hausen): name those, don't list them.
+        note = dim(f"“{word}” is also a form of " + ", ".join(
+            f"“{l}” (wordbird {lang} lemma {l})" for l in lemmas) + ".")
+    else:
+        note = None
+        for lemma in lemmas[:3]:
+            more = paradigms(con, lemma)
+            more = [t for t in more if t[0] == lemma] or more
+            if more:
+                print(dim(f"“{word}” is a form of “{lemma}”."))
+                tables += more
+    if not tables:
+        print(f"No forms of “{word}” in the {lname(lang)} data.")
+        return 1
+    width = shutil.get_terminal_size((110, 20)).columns
+    for n, (lemma, pos, rows) in enumerate(tables):
+        if n:
+            print()
+        print(bold(f"Forms of “{lemma}” ({lname(lang)}, {posname(pos)})"))
+        glosses = list(dict.fromkeys(g for (g,) in con.execute(
+            "SELECT gloss FROM defs WHERE lw = ? AND word = ? AND pos = ? ORDER BY src = 'wordnet', ord",
+            (low(lemma), lemma, pos))))
+        cap = min(limit, 3) if limit else len(glosses)
+        for i, g in enumerate(glosses[:cap], 1):
+            print(f"  {i}. {g}")
+        if len(glosses) > cap:
+            print(dim(f"  … {len(glosses) - cap} more meanings: wordbird {lang} def {lemma}"))
+        rows = list(dict.fromkeys(tuple(r) for r in rows))
+        if not rows:
+            continue
+        def own_gloss(form):
+            # A form with an entry of its own (German Häuschen): its meaning.
+            if form == lemma:
+                return ""
+            r = con.execute("SELECT gloss FROM defs WHERE lw = ? AND word = ? ORDER BY src = 'wordnet', ord LIMIT 1",
+                            (low(form), form)).fetchone()
+            return r[0] if r else ""
+
+        cells = [((extra + " " + form).strip(), tags.replace("-", " "), gloss or own_gloss(form))
+                 for form, tags, extra, gloss in rows]
+        w1 = max(4, min(max(len(c[0]) for c in cells), 32))
+        w2 = max(8, min(max(len(c[1]) for c in cells), 44))
+        print()
+        print(dim(f"  {'form':<{w1}}  {'function':<{w2}}  definition"))
+        for form, func, gloss in cells:
+            room = max(width - w1 - w2 - 6, 20)
+            if TTY and len(gloss) > room:
+                gloss = gloss[:room - 1] + "…"
+            pad = " " * max(w1 - len(form), 0)
+            print(f"  {bold(form)}{pad}  {func:<{w2}}  {gloss}".rstrip())
+    if note:
+        print()
+        print(note)
+    return 0
+
+
 # --- Pronunciation and speech --------------------------------------------------
 
 ESPEAK_VOICES = {"en": "en-us", "de": "de", "af": "af", "fr": "fr-fr", "es": "es", "nl": "nl"}
@@ -420,8 +501,8 @@ def espeak_ipa(lang, word):
 
 def voice_dirs():
     dirs = []
-    if os.environ.get("WORDHIPPO_VOICES"):
-        dirs += os.environ["WORDHIPPO_VOICES"].split(":")
+    if os.environ.get("WORDBIRD_VOICES"):
+        dirs += os.environ["WORDBIRD_VOICES"].split(":")
     xdg = os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share"
     dirs += [os.path.join(d, "piper-voices") for d in xdg.split(":") if d]
     dirs += ["/run/current-system/sw/share/piper-voices",
@@ -461,12 +542,12 @@ def pick_voice(lang, voices):
     usable = {n: v for n, v in voices.items() if v["lang"].lower().split("-")[0] == lang}
     choices = list(usable.items()) + [("espeak-ng", {"model": None, "lang": lang, "default": False,
                                                      "description": "formant synthesis, every language"})]
-    want = os.environ.get("WORDHIPPO_VOICE")
+    want = os.environ.get("WORDBIRD_VOICE")
     if want:
         for n, v in choices:
             if n == want:
                 return n, v
-        die(f"WORDHIPPO_VOICE={want!r} is not installed for {lname(lang)}")
+        die(f"WORDBIRD_VOICE={want!r} is not installed for {lname(lang)}")
     default = next((i for i, (n, v) in enumerate(choices) if v.get("default")), 0)
     if not sys.stdin.isatty() or len(choices) == 1:
         return choices[default]
@@ -654,21 +735,23 @@ def do_find(lang, kind, entry, limit):
 # --- Command line ---------------------------------------------------------------
 
 HELP = """\
-wordhippo: a thesaurus, dictionary, rhyming dictionary, translator and word
+wordbird: a thesaurus, dictionary, rhyming dictionary, translator and word
 finder that works from data installed on this machine.
 
-  wordhippo [lang] syn  <word>           synonyms          (also: synonym)
-  wordhippo [lang] ant  <word>           antonyms          (also: antonym)
-  wordhippo [lang] def  <word>           definitions       (also: definition)
-  wordhippo [lang] rh   <word>           rhymes            (also: rhyme)
-  wordhippo [lang] sen  <word>           example sentences (also: sentence)
-  wordhippo [lang] pron <word>           IPA, then speaks it (also: pronunciation)
-  wordhippo [lang] trans <lang> <word>   translation       (also: translation)
-  wordhippo [lang] find <kind> <entry>   word finder
+  wordbird [lang] syn  <word>           synonyms          (also: synonym)
+  wordbird [lang] ant  <word>           antonyms          (also: antonym)
+  wordbird [lang] def  <word>           definitions       (also: definition)
+  wordbird [lang] rh   <word>           rhymes            (also: rhyme)
+  wordbird [lang] sen  <word>           example sentences (also: sentence)
+  wordbird [lang] pron <word>           IPA, then speaks it (also: pronunciation)
+  wordbird [lang] trans <lang> <word>   translation       (also: translation)
+  wordbird [lang] lemma <word>          a lemma's forms: what each is, and means
+                                        (also: forms, inflections)
+  wordbird [lang] find <kind> <entry>   word finder
 
 [lang] is a language code and defaults to en:
-  wordhippo de def käse          German definitions of Käse
-  wordhippo de trans af käse     Käse in Afrikaans
+  wordbird de def käse          German definitions of Käse
+  wordbird de trans af käse     Käse in Afrikaans
 
 find kinds:
   sw  (starting-with)      ew (ending-with)
@@ -683,8 +766,8 @@ Options:  -a / --all  show everything, not the first few senses or words
           -n N        show up to N items per group
           -q          (pron) print the IPA only, do not speak
 
-`wordhippo langs` lists the installed languages and voices. Pronunciation
-asks which installed voice to use; WORDHIPPO_VOICE=<name> skips the question.
+`wordbird langs` lists the installed languages and voices. Pronunciation
+asks which installed voice to use; WORDBIRD_VOICE=<name> skips the question.
 """
 
 
@@ -714,7 +797,7 @@ def main(argv):
         lang = low(args.pop(0))
     mode = MODES.get(low(args[0]))
     if not mode:
-        die(f"unknown mode {args[0]!r}; try `wordhippo help`")
+        die(f"unknown mode {args[0]!r}; try `wordbird help`")
     rest = args[1:]
     if mode == "help":
         print(HELP)
@@ -732,17 +815,17 @@ def main(argv):
         return 0
     if mode == "trans":
         if len(rest) < 2:
-            die("usage: wordhippo [lang] trans <target-lang> <word>")
+            die("usage: wordbird [lang] trans <target-lang> <word>")
         return do_trans(lang, low(rest[0]), " ".join(rest[1:]), limit)
     if mode == "find":
         if len(rest) < 2:
-            die("usage: wordhippo [lang] find <kind> <entry>")
+            die("usage: wordbird [lang] find <kind> <entry>")
         kind = FINDERS.get(low(rest[0]))
         if not kind:
             die(f"unknown finder {rest[0]!r}; kinds: " + ", ".join(sorted(set(FINDERS))))
         return do_find(lang, kind, "".join(rest[1:]), limit)
     if not rest:
-        die(f"usage: wordhippo [lang] {args[0]} <word>")
+        die(f"usage: wordbird [lang] {args[0]} <word>")
     word = " ".join(rest)
     if mode in ("syn", "ant"):
         return do_rel(lang, word, mode, limit)
@@ -752,6 +835,8 @@ def main(argv):
         return do_rh(lang, word, limit * 5 if limit else 0)
     if mode == "sen":
         return do_sen(lang, word, limit + 2 if limit else 0)
+    if mode == "lemma":
+        return do_lemma(lang, word, limit)
     if mode == "pron":
         return do_pron(lang, word, speak_it)
     return 2
