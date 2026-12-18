@@ -20,6 +20,7 @@ wordbird trans de cheese           translation    (trans, translation)
 wordbird lemma mouse               a lemma's forms (lemma, forms, inflections)
 wordbird find sw hipp              word finder (kinds below)
 wordbird gloss The mice ate it.    interlinear gloss (Leipzig Glossing Rules)
+wordbird fr ipa la petite table     IPA; asks which French (or --dialect NAME / all)
 wordbird binary hello              binary; wordbird morse hello: Morse
 
 wordbird de def käse               German definitions of Käse
@@ -56,6 +57,26 @@ Given a form, it shows the lemma's table. A word that is a lemma itself and
 also a form of others (Haus is also a form of Hau and hausen) shows its own
 table and names the others. "be" means be, not BE; case is ignored only when
 just one spelling exists.
+
+### IPA by dialect
+
+`ipa` (also: phonetic, transcribe) transcribes a word or a sentence. For
+English, Spanish, French and German it first asks which variety; `--dialect
+NAME` (or `WORDBIRD_DIALECT`) answers in advance, `--dialect all` lists every
+one, and without a terminal the first is used.
+
+| language | dialects (name for --dialect) | how |
+|---|---|---|
+| en | `rp` Received Pronunciation, `us` Standard US English | Wiktionary's RP / General American IPA for single words; else espeak-ng `en-gb-x-rp` / `en-us` |
+| es | `castilian`, `mexican`, `cuban`, `colombian` | espeak-ng `es` (Castilian: θ, ʎ) and `es-419` (Mexican-based: seseo, yeísmo); Cuban adds coda s → h, x → h, coda r → l, final n → ŋ, -ado → -ao; Colombian (Bogotá) x → h |
+| fr | `metropolitan`, `provencal`, `swiss`, `canadian`, `louisiana`, `acadian` | espeak-ng `fr-fr` / `fr-ch`; Provençal (Midi) adds pronounced final e and nasal vowels with [ŋ]; Swiss lengthens -ée, -ie, -ue; Canadian affricates t, d before i, y (tsi, dzi), laxes i, y, u in closed final syllables, backs final a, fronts the nasals, père → [paɛ̯ʁ]; Louisiana and Acadian use an apical r, oi → [we]; Louisiana drops final -tre, -ble; Acadian has o → u before nasals (homme [um]) and k, g → tʃ, dʒ before front vowels |
+| de | `standard`, `low`, `swiss`, `bavarian` | espeak-ng `de`; Low (Northern): st-, sp- as [st], [sp], final -g as [x], [ç], long [aː]; Swiss: no [ç] (ich [ɪx]), -ig [ɪk], trilled r, -er [ər], no glottal stop; Bavarian: trilled r, -en [n̩], -er [ɐ], final e dropped, eu [ɔɪ] |
+
+The rule-made dialects are approximations of an accent's best-known
+features, not transcriptions of a speaker; and "Low German", "Swiss German"
+and "Bavarian" give German words as said by someone from there, not the
+words of those languages. Other languages get espeak-ng's voice for them,
+without a question. Stress marks stand before the syllable, as IPA has it.
 
 ### Interlinear glosses
 
@@ -233,6 +254,7 @@ To try a database without rebuilding, put `<lang>.sqlite` in
 - `wordbird.py`: the program (Python standard library only).
 - `codes.py`: binary and Morse code.
 - `gloss.py`: interlinear glosses.
+- `ipa.py`: IPA by dialect.
 - `build_data.py`: turns the sources into `<lang>.sqlite`; run by Nix.
 - `data.nix`: the sources, their hashes, one build per language.
 - `default.nix`: the package; puts espeak-ng and Piper on the program's PATH.

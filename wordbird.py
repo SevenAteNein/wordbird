@@ -34,6 +34,7 @@ MODES = {
     "binary": "binary", "bin": "binary",
     "morse": "morse",
     "gloss": "gloss", "interlinear": "gloss",
+    "ipa": "ipa", "phonetic": "ipa", "transcribe": "ipa",
     "find": "find",
     "help": "help", "-h": "help", "--help": "help",
     "langs": "langs", "languages": "langs",
@@ -778,6 +779,61 @@ def do_code(mode, text, opts):
     return 0
 
 
+# --- IPA by dialect ------------------------------------------------------------
+
+def pick_dialect(lang, choice):
+    import ipa
+    dialects = ipa.DIALECTS.get(lang)
+    if not dialects:
+        return None
+    if choice:
+        if low(choice) == "all":
+            return "all"
+        d = ipa.find_dialect(lang, choice)
+        if not d:
+            die(f"no dialect {choice!r} for {lname(lang)}; one of: " + ", ".join(x[0] for x in dialects))
+        return d
+    if not sys.stdin.isatty():
+        return dialects[0]
+    print(bold(f"Which {lname(lang)}?"))
+    for i, d in enumerate(dialects, 1):
+        print(f"  {i}. {d[1]}" + (dim("  (default)") if i == 1 else ""))
+    print(f"  {len(dialects) + 1}. all of them")
+    while True:
+        try:
+            ans = input(f"Pick one [1-{len(dialects) + 1}, Enter = 1]: ").strip()
+        except EOFError:
+            ans = ""
+        if not ans:
+            return dialects[0]
+        if ans.isdigit() and 1 <= int(ans) <= len(dialects) + 1:
+            return dialects[int(ans) - 1] if int(ans) <= len(dialects) else "all"
+        d = ipa.find_dialect(lang, ans)
+        if d:
+            return d
+
+
+def do_ipa(lang, text, opts):
+    import ipa
+    if not shutil.which("espeak-ng") and lang not in ("en", "de"):
+        die("espeak-ng is not installed")
+    dialect = pick_dialect(lang, opts["dialect"])
+    con = db(lang, required=False)
+    chosen = ipa.DIALECTS[lang] if dialect == "all" else [dialect]
+    print(bold(f"IPA ({lname(lang)})") + "  " + dim(text))
+    width = max(len(d[1]) for d in chosen if d) if chosen[0] else 0
+    for d in chosen:
+        out, src = ipa.transcribe(lang, d, text, con)
+        if out is None:
+            die("espeak-ng is not installed, and the data has no IPA for that")
+        label = (d[1].ljust(width) + "  ") if d else ""
+        print(f"  {label}/{out}/  {dim(src)}")
+    if any(d and (d[3] or (lang, d[0]) in ipa.ORTHO) for d in chosen):
+        print(dim("Dialects marked “+ rules” are derived from a base voice by rules for their best-known "
+                  "features: an approximation (see README)."))
+    return 0
+
+
 # --- Interlinear gloss -------------------------------------------------------------
 
 LEIPZIG = {
@@ -834,6 +890,8 @@ finder that works from data installed on this machine.
                                         (also: forms, inflections)
   wordbird [lang] find <kind> <entry>   word finder
   wordbird [lang] gloss <sentence>      interlinear morphosyntactic gloss (Leipzig)
+  wordbird [lang] ipa <text>            IPA; en, es, fr, de ask which dialect
+                                        (--dialect NAME, or all)
   wordbird binary <text>                text as binary (UTF-8 bytes); binary in → text
   wordbird morse <text>                 Morse code; Morse in → text
                                         -s plays it, -o file.wav saves it, --wpm N speed
@@ -863,7 +921,8 @@ asks which installed voice to use; WORDBIRD_VOICE=<name> skips the question.
 def main(argv):
     limit = 8
     speak_it = True
-    opts = {"decode": False, "sound": False, "wpm": 18, "save": None}
+    opts = {"decode": False, "sound": False, "wpm": 18, "save": None,
+            "dialect": os.environ.get("WORDBIRD_DIALECT")}
     args = []
     it = iter(argv)
     for a in it:
@@ -890,6 +949,13 @@ def main(argv):
                 opts["save"] = next(it)
             except StopIteration:
                 die("-o needs a file name")
+        elif a in ("--dialect", "--variety", "-v"):
+            try:
+                opts["dialect"] = next(it)
+            except StopIteration:
+                die("--dialect needs a name (or all)")
+        elif a.startswith("--dialect="):
+            opts["dialect"] = a.split("=", 1)[1]
         elif a == "--":
             args.extend(it)
         else:
@@ -930,6 +996,8 @@ def main(argv):
         if not kind:
             die(f"unknown finder {rest[0]!r}; kinds: " + ", ".join(sorted(set(FINDERS))))
         return do_find(lang, kind, "".join(rest[1:]), limit)
+    if mode == "ipa":
+        return do_ipa(lang, text_arg(rest, args[0]), opts)
     if mode == "gloss":
         return do_gloss(lang, text_arg(rest, args[0]))
     if mode in ("binary", "morse"):
