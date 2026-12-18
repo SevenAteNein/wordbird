@@ -393,18 +393,20 @@ def disambiguate(tokens, lang="en"):
         return
     subject = None
     subject_at = None
-    for i in range(first_verb):
+    # Verb second: in "Morgen fahren wir" the pronoun after the verb is the
+    # subject, and the word before it isn't.
+    after = []
+    if lang == "de" and first_verb + 1 < len(tokens):
+        after = [a for a in tokens[first_verb + 1][1] if a.feats.get("case") == "NOM" and "person" in a.feats]
+    for i in range(first_verb if not after else 0):
         w, an = tokens[i]
         nom = [a for a in an if a.feats.get("case") == "NOM"]
         if nom and len(nom) < len(an):
             tokens[i] = (w, nom)
         if tokens[i][1] and (tokens[i][1][0].pos in NOMINAL or "person" in tokens[i][1][0].feats):
             subject, subject_at = tokens[i][1], i
-    if lang == "de" and first_verb + 1 < len(tokens):
-        # Verb second: "Morgen fahren wir" has its subject after the verb.
-        after = [a for a in tokens[first_verb + 1][1] if a.feats.get("case") == "NOM" and "person" in a.feats]
-        if after and (subject is None or not any(a.feats.get("case") == "NOM" for a in subject)):
-            subject, subject_at = after, first_verb + 1
+    if after:
+        subject, subject_at = after, first_verb + 1
     w, an = tokens[first_verb]
     verbs = [a for a in an if a.pos in VERBAL]
     if subject:
