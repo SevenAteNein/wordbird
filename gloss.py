@@ -283,7 +283,10 @@ def analyses(con, lang, word, first):
     # Readings the forms tables back (with features) before bare entries.
     # An inflected reading (saw: see.PST) before a homonymous lemma (saw, the
     # tool), which is usually the rarer one.
-    result.sort(key=lambda a: (not has_feats(a), a.src == "own", a.pos not in ("verb", "noun", "adj", "adv")))
+    # But an uninflected function word of its own (German heute, adverb)
+    # before a rare inflected homograph (heute, a past form of heuen).
+    result.sort(key=lambda a: (a.pos not in UNINFLECTED, not has_feats(a), a.src == "own",
+                               a.pos not in ("verb", "noun", "adj", "adv")))
     return result
 
 
@@ -352,6 +355,7 @@ def agree(a, b):
 
 
 NOMINAL = ("noun", "name")
+UNINFLECTED = ("adv", "prep", "conj", "particle", "intj", "postp")
 ADNOMINAL = ("det", "article", "adj", "num")
 VERBAL = ("verb", "aux")
 
@@ -437,6 +441,8 @@ def disambiguate(tokens, lang="en"):
     # The subject is taken: a later noun phrase that could be NOM or ACC is ACC.
     if subject:
         for i in range(first_verb + 1, len(tokens)):
+            if i == subject_at:
+                continue
             w, an = tokens[i]
             acc = [a for a in an if a.feats.get("case") != "NOM"]
             if acc and len(acc) < len(an) and any(a.feats.get("case") == "ACC" for a in acc):
