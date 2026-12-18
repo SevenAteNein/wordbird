@@ -411,6 +411,7 @@ def disambiguate(tokens, lang="en"):
             subject, subject_at = tokens[i][1], i
     if after:
         subject, subject_at = after, first_verb + 1
+        tokens[subject_at] = (tokens[subject_at][0], after)
     w, an = tokens[first_verb]
     verbs = [a for a in an if a.pos in VERBAL]
     if subject:
