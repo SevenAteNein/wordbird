@@ -64,6 +64,11 @@ also looks in `~/.local/share/piper-voices` and in `$WORDHIPPO_VOICES` (a
 
 ## Data and licences
 
+wordhippo's own code (the Python scripts and the Nix files) is free
+software under the GNU General Public License, version 3 only
+(GPL-3.0-only); see `LICENSE`. The data it is built from keeps the
+licences in the table below.
+
 Built once per language by `build_data.py` into `<lang>.sqlite`
 (`data.nix`); every source is downloaded by Nix with a fixed hash.
 
