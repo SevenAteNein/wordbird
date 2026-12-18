@@ -8,7 +8,7 @@
       systems = [ "x86_64-linux" "aarch64-linux" ];
       forAll = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
     in {
-      # `nix run github:SevenAteNein/wordhippo -- def cheese`
+      # `nix run github:SevenAteNein/wordbird -- def cheese`
       # Other languages: (pkgs.callPackage ./. { languages = [ "en" "de" "fr" ]; })
       packages = forAll (pkgs: rec {
         wordbird = pkgs.callPackage ./. { };

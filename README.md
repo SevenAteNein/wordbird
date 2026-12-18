@@ -1,6 +1,6 @@
 # wordbird
 
-*(Formerly wordhippo; the repository keeps that name: `nix run github:SevenAteNein/wordhippo -- def cheese`.)*
+*(Formerly wordhippo: `nix run github:SevenAteNein/wordbird -- def cheese`. The old repository address still redirects here.)*
 
 A command-line answer to what [wordhippo.com](https://www.wordhippo.com)
 answers (synonyms, antonyms, definitions, rhymes, example sentences,
