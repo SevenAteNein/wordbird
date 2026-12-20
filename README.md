@@ -1,13 +1,14 @@
 # wordbird
 
-*(Formerly wordhippo: `nix run github:SevenAteNein/wordbird -- def cheese`. The old repository address still redirects here.)*
+*(At one point, known as simply "wordhippo": `nix run github:SevenAteNein/wordbird -- def cheese`. The old repository address still redirects here, nevertheless.)*
 
-A command-line answer to what [wordhippo.com](https://www.wordhippo.com)
-answers (synonyms, antonyms, definitions, rhymes, example sentences,
-translations, pronunciations, a word finder) from open data installed on
-this machine. WordHippo itself can't be installed and isn't scraped: no
-request leaves the machine. Its answers therefore differ from the site's,
-and are as good as the sources below.
+Inspired by my favourite online thesaurus, [wordhippo.com](https://www.wordhippo.com),
+wordbird is a command-line tool that provides synonyms, antonyms, definitions, rhymes, example sentences,
+translations, pronunciations, and lexemes from open data installed on
+this machine. WordHippo itself can't be installed as a local database and isn't scraped out of respect
+to its makers. (Take note, machine learning colleagues.) No queries pull remote information — everything is offline.
+Naturally, wordbird's answers differ from the inspiring site's,
+but are nevertheless as good as the sources which informed them below.
 
 ```
 wordbird syn happy                 synonyms       (syn, synonym)
